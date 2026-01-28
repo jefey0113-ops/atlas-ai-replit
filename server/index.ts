@@ -3,6 +3,11 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 
+console.log("======= ENV CHECK =======");
+console.log("OPENAI_API_KEY =", process.env.OPENAI_API_KEY);
+console.log("ALL ENV KEYS =", Object.keys(process.env));
+console.log("=========================");
+
 const app = express();
 const httpServer = createServer(app);
 
@@ -60,6 +65,8 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  console.log("OpenAI key loaded:", process.env.OPENAI_API_KEY ? "YES" : "NO");
+
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
