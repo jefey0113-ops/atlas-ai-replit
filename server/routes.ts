@@ -2,15 +2,12 @@ import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
-import { analyzeMessage } from "./services/ai";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // ======================
   // UI Routes
-  // ======================
   app.get(api.webhooks.list.path, async (req, res) => {
     const hooks = await storage.getWebhooks();
     res.json(hooks);
@@ -29,9 +26,7 @@ export async function registerRoutes(
     res.status(204).send();
   });
 
-  // ======================
   // Ingestion Route
-  // ======================
   app.post(api.webhooks.ingest.path, async (req, res) => {
     try {
       const webhook = await storage.insertWebhook({
@@ -48,72 +43,58 @@ export async function registerRoutes(
     }
   });
 
-  // ======================
-  // Atlas AI Webhook
-  // ======================
-  app.post("/api/webhook", async (req, res) => {
-    try {
-      const payload = req.body;
-
-      if (!payload || typeof payload !== "object") {
-        return res.status(400).json({ status: "error", message: "Invalid payload" });
-      }
-
-      const normalized = {
-        source: payload.source || "unknown",
-        conversationId: payload.conversationId || "temp-" + Date.now(),
-        userId: payload.userId || "anonymous",
-        message: payload.message || JSON.stringify(payload),
-        channel: payload.channel || "unknown",
-        language: payload.language || "unknown",
-        timestamp: payload.timestamp || new Date().toISOString(),
-        raw: payload,
-      };
-
-      console.log("📥 Webhook received:", normalized);
-      console.log("🔑 API key exists:", !!process.env.OPENAI_API_KEY);
-
-      // 👉 OpenAI
-      const aiReply = await analyzeMessage(normalized.message);
-      console.log("🧠 AI reply:", aiReply);
-
-      const webhook = await storage.insertWebhook({
-        method: req.method,
-        path: req.path,
-        headers: { ...req.headers },
-        body: { ...normalized, aiReply },
-        query: { ...req.query } as Record<string, any>,
-      });
-
-      res.json({
-        status: "success",
-        received: true,
-        id: webhook.id,
-        normalized,
-        aiReply,
-      });
-    } catch (err) {
-      console.error("Atlas webhook failed:", err);
-      res.status(500).json({ status: "error", message: "Internal error" });
-    }
-  });
-
   await seedDatabase();
+
   return httpServer;
 }
 
-// ======================
-// Seed DB
-// ======================
 async function seedDatabase() {
   const hooks = await storage.getWebhooks();
   if (hooks.length === 0) {
     await storage.insertWebhook({
       method: "POST",
       path: "/api/webhook",
-      headers: { "content-type": "application/json" },
-      body: { example: true },
-      query: {},
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "Stripe/1.0",
+        "stripe-signature": "t=1492774577,v1=5257a869e7ecebeda32afa62cdca3fa516357e04972f16df4d498f58b5cc1f6c"
+      },
+      body: {
+        "id": "evt_123",
+        "object": "event",
+        "type": "payment_intent.succeeded",
+        "data": {
+          "object": {
+            "id": "pi_123",
+            "amount": 2000,
+            "currency": "usd"
+          }
+        }
+      },
+      query: {}
+    });
+
+    await storage.insertWebhook({
+      method: "POST",
+      path: "/api/webhook",
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "GitHub-Hookshot/123",
+        "x-github-event": "push"
+      },
+      body: {
+        "ref": "refs/heads/main",
+        "repository": {
+          "name": "webhook-inspector",
+          "full_name": "user/webhook-inspector"
+        },
+        "pusher": {
+          "name": "user"
+        }
+      },
+      query: {
+        "source": "github"
+      }
     });
   }
 }
